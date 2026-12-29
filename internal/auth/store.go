@@ -12,7 +12,7 @@ import (
 const (
 	DefaultMCPURL = "https://api.stratascratch.com/mcp"
 	DefaultScope  = "mcp:read mcp:execute mcp:user-data"
-	AppDirName    = "stratascratch-cli"
+	AppDirName    = "stratachisel"
 )
 
 // ServerMetadata holds discovered OAuth 2.1 server endpoints.
@@ -66,7 +66,7 @@ func DefaultStore() (*Store, error) {
 
 // ConfigDir returns the application config directory.
 func ConfigDir() (string, error) {
-	if env := os.Getenv("STRATASCRATCH_CONFIG_DIR"); env != "" {
+	if env := os.Getenv("STRATACHISEL_CONFIG_DIR"); env != "" {
 		return env, nil
 	}
 	base, err := os.UserConfigDir()

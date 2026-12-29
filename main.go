@@ -3,7 +3,7 @@ package main
 import (
 	"os"
 
-	"github.com/Andrew-Girgis/stratascratch-cli/cmd"
+	"github.com/Andrew-Girgis/stratachisel/cmd"
 )
 
 func main() {

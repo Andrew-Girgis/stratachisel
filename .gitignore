@@ -1,7 +1,6 @@
 # Binaries
 /bin/
-/ss
-/stratascratch-cli
+/stratachisel
 *.exe
 *.test
 *.out

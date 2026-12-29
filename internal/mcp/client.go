@@ -16,7 +16,7 @@ import (
 
 const (
 	ProtocolVersion = "2025-06-18"
-	ClientName      = "stratascratch-cli"
+	ClientName      = "stratachisel"
 	ClientVersion   = "0.1.0"
 )
 

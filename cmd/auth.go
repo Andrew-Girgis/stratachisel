@@ -8,7 +8,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/Andrew-Girgis/stratascratch-cli/internal/auth"
+	"github.com/Andrew-Girgis/stratachisel/internal/auth"
 	"github.com/spf13/cobra"
 )
 

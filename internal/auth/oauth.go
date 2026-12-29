@@ -22,11 +22,11 @@ import (
 
 const (
 	defaultCallbackPort = 43821
-	clientDisplayName   = "stratascratch-cli"
+	clientDisplayName   = "stratachisel"
 )
 
 // ErrNotLoggedIn indicates that no local credentials exist.
-var ErrNotLoggedIn = errors.New("not logged in; run `stratascratch-cli login` first")
+var ErrNotLoggedIn = errors.New("not logged in; run `stratachisel login` first")
 
 // Manager handles OAuth 2.1 discovery, DCR, PKCE login, token refresh, and revocation.
 type Manager struct {
@@ -282,7 +282,7 @@ func (m *Manager) Login(ctx context.Context, opts LoginOptions) (*Credentials, e
 			return
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		fmt.Fprint(w, "<html><body><h2>StrataScratch CLI authenticated!</h2><p>You can close this tab and return to your terminal.</p></body></html>")
+		fmt.Fprint(w, "<html><body><h2>StrataChisel authenticated!</h2><p>You can close this tab and return to your terminal.</p></body></html>")
 		select {
 		case resultCh <- callbackResult{code: code}:
 		default:

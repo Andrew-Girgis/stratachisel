@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/Andrew-Girgis/stratascratch-cli/internal/auth"
-	"github.com/Andrew-Girgis/stratascratch-cli/internal/mcp"
+	"github.com/Andrew-Girgis/stratachisel/internal/auth"
+	"github.com/Andrew-Girgis/stratachisel/internal/mcp"
 	"github.com/spf13/cobra"
 )
 
@@ -14,9 +14,9 @@ var (
 )
 
 var rootCmd = &cobra.Command{
-	Use:   "stratascratch-cli",
+	Use:   "stratachisel",
 	Short: "Practice StrataScratch problems from your terminal and editor",
-	Long:  "A terminal CLI & TUI for browsing, solving, running, and checking StrataScratch coding problems via StrataScratch's official MCP API.",
+	Long:  "StrataChisel is a terminal CLI & TUI for browsing, solving, running, and checking StrataScratch coding problems via StrataScratch's official MCP API.",
 }
 
 // Execute runs the root CLI command.

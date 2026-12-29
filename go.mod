@@ -1,4 +1,4 @@
-module github.com/Andrew-Girgis/stratascratch-cli
+module github.com/Andrew-Girgis/stratachisel
 
 go 1.27.4
 

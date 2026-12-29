@@ -1,6 +1,12 @@
-# stratascratch-cli
+# stratachisel — The CLI & TUI for StrataScratch
 
-A terminal CLI (and upcoming TUI) for browsing, solving, running, and checking [StrataScratch](https://www.stratascratch.com/) coding problems via StrataScratch's official MCP API.
+Browse, solve, run, and submit [StrataScratch](https://www.stratascratch.com/) SQL, Python, R, PySpark, Polars, and Algorithm interview questions directly from your terminal or Neovim (`$EDITOR`).
+
+Powered by StrataScratch's official Streamable HTTP MCP API with OAuth 2.1 + PKCE login — no scraping, no browser copy-pasting, and passing submissions sync straight to your StrataScratch solve history.
+
+## Status
+
+Early development: OAuth 2.1 authentication and live MCP client commands are working today. Problem-browsing CLI commands and an interactive Bubble Tea TUI are next.
 
 ## Requirements
 
@@ -10,7 +16,7 @@ A terminal CLI (and upcoming TUI) for browsing, solving, running, and checking [
 ## Build
 
 ```sh
-go build -o bin/ss .
+go build -o bin/stratachisel .
 ```
 
 ## Usage
@@ -18,20 +24,20 @@ go build -o bin/ss .
 Authenticate with your StrataScratch account via OAuth 2.1 + PKCE:
 
 ```sh
-./bin/ss login
+./bin/stratachisel login
 ```
 
-This starts a local loopback callback server on `127.0.0.1:43821` (falling back to an ephemeral port if busy), registers a dynamic OAuth client, opens your browser to authorize, and saves tokens to `~/.config/stratascratch-cli/auth.json` (override with `STRATASCRATCH_CONFIG_DIR`). Pass `--no-browser` to print the URL instead of launching a browser.
+This starts a local loopback callback server on `127.0.0.1:43821` (falling back to an ephemeral port if busy), registers a dynamic OAuth client, opens your browser to authorize, and saves tokens to `~/.config/stratachisel/auth.json` (override with `STRATACHISEL_CONFIG_DIR`). Pass `--no-browser` to print the URL instead of launching a browser.
 
 ### Available Commands
 
 | Command | Description |
 |---|---|
-| `ss login [--no-browser]` | Authenticate with StrataScratch via OAuth 2.1 + PKCE and run `whoami` |
-| `ss logout` | Revoke tokens remotely and remove local credentials |
-| `ss whoami [--json]` | Display the connected account and plan tier |
-| `ss inspect-tools [--json]` | List all MCP tools and input schemas advertised by StrataScratch |
-| `ss call <tool-name> [json-args]` | Invoke any StrataScratch MCP tool directly |
+| `stratachisel login [--no-browser]` | Authenticate with StrataScratch via OAuth 2.1 + PKCE and run `whoami` |
+| `stratachisel logout` | Revoke tokens remotely and remove local credentials |
+| `stratachisel whoami [--json]` | Display the connected account and plan tier |
+| `stratachisel inspect-tools [--json]` | List all MCP tools and input schemas advertised by StrataScratch |
+| `stratachisel call <tool-name> [json-args]` | Invoke any StrataScratch MCP tool directly |
 
 Global flag:
 
