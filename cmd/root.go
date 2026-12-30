@@ -13,7 +13,10 @@ import (
 	"github.com/Andrew-Girgis/stratachisel/internal/config"
 	"github.com/Andrew-Girgis/stratachisel/internal/editor"
 	"github.com/Andrew-Girgis/stratachisel/internal/mcp"
+	"github.com/Andrew-Girgis/stratachisel/internal/render"
 	"github.com/Andrew-Girgis/stratachisel/internal/strata"
+	"github.com/Andrew-Girgis/stratachisel/internal/tui"
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/spf13/cobra"
 )
 
@@ -32,6 +35,8 @@ type app struct {
 	// terminal describes the terminal behind a stream. ok is false if the stream
 	// is not a terminal; width is 0 if it is not known.
 	terminal func(stream any) (width int, ok bool)
+	// startTUI shows the interactive interface until the user quits.
+	startTUI func(context.Context, tea.Model) error
 }
 
 func newApp() *app {
@@ -40,6 +45,7 @@ func newApp() *app {
 		newCaller:  func(a *app) (strata.ToolCaller, error) { return a.newMCPClient() },
 		openEditor: editor.Open,
 		terminal:   terminalOf,
+		startTUI:   startTUI,
 	}
 }
 
@@ -52,11 +58,18 @@ func (a *app) rootCmd() *cobra.Command {
 	root := &cobra.Command{
 		Use:   "stratachisel",
 		Short: "Practice StrataScratch problems from your terminal and editor",
-		Long:  "StrataChisel is a terminal CLI & TUI for browsing, solving, running, and checking StrataScratch coding problems via StrataScratch's official MCP API.",
+		Long: "StrataChisel is a terminal CLI & TUI for browsing, solving, running, and checking StrataScratch coding problems via StrataScratch's official MCP API.\n\n" +
+			"Without a command, it starts the interactive interface (see `stratachisel tui --help`).",
 		// Execute's caller prints the error, and a failed request is no reason to
 		// print the usage.
 		SilenceUsage:  true,
 		SilenceErrors: true,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if !a.interactive(cmd) {
+				return cmd.Help()
+			}
+			return a.runTUI(cmd, tui.FilterState{})
+		},
 	}
 	root.PersistentFlags().StringVar(&a.endpoint, "endpoint", auth.DefaultMCPURL, "StrataScratch MCP endpoint URL")
 	root.SetFlagErrorFunc(func(cmd *cobra.Command, err error) error {
@@ -75,7 +88,7 @@ func (a *app) rootCmd() *cobra.Command {
 		}
 		root.AddCommand(cmds...)
 	}
-	add(practice, a.listCmd(), a.companiesCmd(), a.showCmd(), a.openCmd(), a.runCmd(), a.submitCmd(),
+	add(practice, a.tuiCmd(), a.listCmd(), a.companiesCmd(), a.showCmd(), a.openCmd(), a.runCmd(), a.submitCmd(),
 		a.hintCmd(), a.solutionCmd(), a.resetCmd())
 	add(account, a.progressCmd(), a.attemptsCmd(), a.loginCmd(), a.logoutCmd(), a.whoamiCmd())
 	add(setup, a.initCmd(), a.doctorCmd(), a.inspectToolsCmd(), a.callCmd())
@@ -145,14 +158,14 @@ func friendlyError(err error) error {
 }
 
 // stdout and stderr return printers for a command's streams.
-func (a *app) stdout(cmd *cobra.Command) *printer { return a.printer(cmd.OutOrStdout()) }
-func (a *app) stderr(cmd *cobra.Command) *printer { return a.printer(cmd.ErrOrStderr()) }
+func (a *app) stdout(cmd *cobra.Command) *render.Printer { return a.printer(cmd.OutOrStdout()) }
+func (a *app) stderr(cmd *cobra.Command) *render.Printer { return a.printer(cmd.ErrOrStderr()) }
 
-func (a *app) printer(w io.Writer) *printer {
+func (a *app) printer(w io.Writer) *render.Printer {
 	width, tty := a.terminal(w)
-	return &printer{
-		w:     w,
-		width: width,
-		color: tty && os.Getenv("NO_COLOR") == "" && os.Getenv("TERM") != "dumb",
+	return &render.Printer{
+		W:     w,
+		Width: width,
+		Color: tty && os.Getenv("NO_COLOR") == "" && os.Getenv("TERM") != "dumb",
 	}
 }

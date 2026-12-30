@@ -13,6 +13,7 @@ import (
 	"github.com/Andrew-Girgis/stratachisel/internal/auth"
 	"github.com/Andrew-Girgis/stratachisel/internal/config"
 	"github.com/Andrew-Girgis/stratachisel/internal/editor"
+	"github.com/Andrew-Girgis/stratachisel/internal/render"
 	"github.com/Andrew-Girgis/stratachisel/internal/strata"
 	"github.com/spf13/cobra"
 )
@@ -66,10 +67,10 @@ func (a *app) doctorCmd() *cobra.Command {
 					return err
 				}
 			} else {
-				a.stdout(cmd).checks(checks)
+				printChecks(a.stdout(cmd), checks)
 			}
 			if failed > 0 {
-				return fmt.Errorf("%s failed", plural(failed, "check"))
+				return fmt.Errorf("%s failed", render.Plural(failed, "check"))
 			}
 			return nil
 		},
@@ -78,29 +79,29 @@ func (a *app) doctorCmd() *cobra.Command {
 	return cmd
 }
 
-func (p *printer) checks(checks []checkResult) {
+func printChecks(p *render.Printer, checks []checkResult) {
 	nameWidth := 0
 	for _, c := range checks {
-		nameWidth = max(nameWidth, displayWidth(c.Name))
+		nameWidth = max(nameWidth, render.DisplayWidth(c.Name))
 	}
 	const badgeWidth = len("[WARN]")
-	detailColumn := badgeWidth + nameWidth + 2*len(columnGap)
+	detailColumn := badgeWidth + nameWidth + 2*len(render.ColumnGap)
 	detailWidth := 0
-	if p.width > 0 {
-		detailWidth = max(p.width-detailColumn, minProseWidth)
+	if p.Width > 0 {
+		detailWidth = max(p.Width-detailColumn, render.MinProseWidth)
 	}
 	for _, c := range checks {
-		s := map[checkStatus]style{statusOK: green, statusWarn: yellow, statusFail: red}[c.Status]
+		s := map[checkStatus]render.Style{statusOK: render.Green, statusWarn: render.Yellow, statusFail: render.Red}[c.Status]
 		badge := "[" + string(c.Status) + "]"
-		p.printf("%s%s%s", p.paint(s, badge), strings.Repeat(" ", badgeWidth-len(badge)), columnGap)
-		p.printf("%s%s%s", c.Name, strings.Repeat(" ", nameWidth-displayWidth(c.Name)), columnGap)
+		p.Printf("%s%s%s", p.Paint(s, badge), strings.Repeat(" ", badgeWidth-len(badge)), render.ColumnGap)
+		p.Printf("%s%s%s", c.Name, strings.Repeat(" ", nameWidth-render.DisplayWidth(c.Name)), render.ColumnGap)
 		first := true
-		for line := range strings.SplitSeq(strings.TrimSpace(printable(c.Detail)), "\n") {
-			for _, wrapped := range wrap(line, detailWidth) {
+		for line := range strings.SplitSeq(strings.TrimSpace(render.Printable(c.Detail)), "\n") {
+			for _, wrapped := range render.Wrap(line, detailWidth) {
 				if !first {
-					p.printf("%s", strings.Repeat(" ", detailColumn))
+					p.Printf("%s", strings.Repeat(" ", detailColumn))
 				}
-				p.printf("%s\n", wrapped)
+				p.Printf("%s\n", wrapped)
 				first = false
 			}
 		}

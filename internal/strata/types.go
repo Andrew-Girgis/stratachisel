@@ -362,6 +362,15 @@ func (q Question) DisplayTitle() string {
 	return displayTitle(q.Title, q.QuestionShort, q.Slug)
 }
 
+// Supports reports whether the question can be solved in ct. A question that does
+// not name its languages supports all of them.
+func (q Question) Supports(ct CodeType) bool {
+	return len(q.SupportedLanguages) == 0 || slices.ContainsFunc(q.SupportedLanguages, func(name string) bool {
+		supported, err := ParseCodeType(name)
+		return err == nil && supported == ct
+	})
+}
+
 // StarterCode returns the code to begin from: the buggy code in debug mode,
 // otherwise the default code.
 func (q Question) StarterCode(framework string) string {

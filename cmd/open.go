@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/Andrew-Girgis/stratachisel/internal/editor"
+	"github.com/Andrew-Girgis/stratachisel/internal/render"
 	"github.com/Andrew-Girgis/stratachisel/internal/strata"
 	"github.com/Andrew-Girgis/stratachisel/internal/workspace"
 	"github.com/spf13/cobra"
@@ -62,7 +62,7 @@ func (a *app) openCmd() *cobra.Command {
 			}
 			stderr := a.stderr(cmd)
 			if res.VariantChanged {
-				stderr.variantWarning(res, pr)
+				printVariantWarning(stderr, res, pr)
 			}
 			if path := os.Getenv(envCDFile); path != "" {
 				if err := os.WriteFile(path, []byte(res.ProblemDir), 0o600); err != nil {
@@ -82,7 +82,7 @@ func (a *app) openCmd() *cobra.Command {
 				}{q.ID, res.Meta.Language, res.ProblemDir, res.ProblemPath, res.SolutionPath, res.Solution, res.VariantChanged})
 			}
 
-			stderr.scaffolded(q, pr, res)
+			printScaffolded(stderr, q, pr, res)
 			if noEditor {
 				return nil
 			}
@@ -113,34 +113,31 @@ func (a *app) openCmd() *cobra.Command {
 // checkLanguage reports an error if the question names its languages and ct is
 // not one of them.
 func checkLanguage(q *strata.Question, ct strata.CodeType) error {
-	if len(q.SupportedLanguages) == 0 || slices.ContainsFunc(q.SupportedLanguages, func(name string) bool {
-		supported, err := strata.ParseCodeType(name)
-		return err == nil && supported == ct
-	}) {
+	if q.Supports(ct) {
 		return nil
 	}
 	return fmt.Errorf("question %d is not available in %s; pick one with --lang: %s", q.ID, ct, strings.Join(q.SupportedLanguages, ", "))
 }
 
-func (p *printer) variantWarning(res *workspace.ScaffoldResult, pr *problem) {
+func printVariantWarning(p *render.Printer, res *workspace.ScaffoldResult, pr *problem) {
 	meta := res.Meta
 	started := ""
 	if pr.meta != nil {
-		started = " for " + variantLabel(pr.meta.CodeType, pr.meta.Framework, pr.meta.Mode)
+		started = " for " + render.VariantLabel(pr.meta.CodeType, pr.meta.Framework, pr.meta.Mode)
 	}
-	p.printf("%s %s was started%s and has been kept as it is, but the folder is now set to %s.\n",
-		p.paint(yellow, "Warning:"), meta.SolutionFile, started, variantLabel(meta.CodeType, meta.Framework, meta.Mode))
-	p.printf("For fresh starter code, which replaces it, run: stratachisel reset %d\n\n", meta.QuestionID)
+	p.Printf("%s %s was started%s and has been kept as it is, but the folder is now set to %s.\n",
+		p.Paint(render.Yellow, "Warning:"), meta.SolutionFile, started, render.VariantLabel(meta.CodeType, meta.Framework, meta.Mode))
+	p.Printf("For fresh starter code, which replaces it, run: stratachisel reset %d\n\n", meta.QuestionID)
 }
 
-func (p *printer) scaffolded(q *strata.Question, pr *problem, res *workspace.ScaffoldResult) {
-	p.titleLines(q, pr)
-	p.blank()
-	p.printf("%s\n", res.ProblemDir)
-	p.printf("  %s\n", filepath.Base(res.ProblemPath))
-	statusStyle := green
+func printScaffolded(p *render.Printer, q *strata.Question, pr *problem, res *workspace.ScaffoldResult) {
+	p.Title(q, pr.variant())
+	p.Blank()
+	p.Printf("%s\n", res.ProblemDir)
+	p.Printf("  %s\n", filepath.Base(res.ProblemPath))
+	statusStyle := render.Green
 	if res.Solution != workspace.Created {
-		statusStyle = yellow
+		statusStyle = render.Yellow
 	}
-	p.printf("  %s (%s)\n", filepath.Base(res.SolutionPath), p.paint(statusStyle, string(res.Solution)))
+	p.Printf("  %s (%s)\n", filepath.Base(res.SolutionPath), p.Paint(statusStyle, string(res.Solution)))
 }

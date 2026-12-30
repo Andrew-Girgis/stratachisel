@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -29,7 +30,8 @@ type TokenProvider interface {
 	RefreshToken(ctx context.Context) (string, error)
 }
 
-// Client is a Streamable HTTP MCP JSON-RPC 2.0 client.
+// Client is a Streamable HTTP MCP JSON-RPC 2.0 client. Its methods can be called
+// concurrently.
 type Client struct {
 	Endpoint      string
 	HTTPClient    *http.Client
@@ -37,8 +39,11 @@ type Client struct {
 	ProtocolVer   string
 	SessionID     string
 	ServerInfo    *Implementation
-	initialized   bool
 	nextRequestID atomic.Int64
+
+	initMu      sync.Mutex // held during the handshake; guards initialized
+	initialized bool
+	mu          sync.Mutex // guards SessionID, ProtocolVer and ServerInfo
 }
 
 // Implementation describes an MCP client or server.
@@ -128,11 +133,14 @@ type rpcResponse struct {
 
 // Initialize performs the MCP initialize handshake and notifications/initialized notification.
 func (c *Client) Initialize(ctx context.Context) error {
+	c.initMu.Lock()
+	defer c.initMu.Unlock()
 	if c.initialized {
 		return nil
 	}
+	_, version := c.session()
 	raw, err := c.callRPC(ctx, "initialize", map[string]any{
-		"protocolVersion": c.ProtocolVer,
+		"protocolVersion": version,
 		"capabilities":    map[string]any{},
 		"clientInfo": map[string]string{
 			"name":    ClientName,
@@ -148,10 +156,12 @@ func (c *Client) Initialize(ctx context.Context) error {
 		ServerInfo      *Implementation `json:"serverInfo"`
 	}
 	if err := json.Unmarshal(raw, &initRes); err == nil {
+		c.mu.Lock()
 		if initRes.ProtocolVersion != "" {
 			c.ProtocolVer = initRes.ProtocolVersion
 		}
 		c.ServerInfo = initRes.ServerInfo
+		c.mu.Unlock()
 	}
 
 	if err := c.notifyRPC(ctx, "notifications/initialized", nil); err != nil {
@@ -220,7 +230,10 @@ func (c *Client) CallTool(ctx context.Context, name string, args map[string]any)
 
 // Close terminates the MCP session on the server if a session ID was assigned.
 func (c *Client) Close(ctx context.Context) error {
-	if c.SessionID == "" {
+	c.initMu.Lock()
+	defer c.initMu.Unlock()
+	sessionID, version := c.session()
+	if sessionID == "" {
 		return nil
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, c.Endpoint, nil)
@@ -232,17 +245,29 @@ func (c *Client) Close(ctx context.Context) error {
 			req.Header.Set("Authorization", "Bearer "+tok)
 		}
 	}
-	req.Header.Set("Mcp-Session-Id", c.SessionID)
-	req.Header.Set("MCP-Protocol-Version", c.ProtocolVer)
+	req.Header.Set("Mcp-Session-Id", sessionID)
+	req.Header.Set("MCP-Protocol-Version", version)
 	resp, err := c.httpClient().Do(req)
 	if err != nil {
 		return err
 	}
 	_, _ = io.Copy(io.Discard, resp.Body)
 	resp.Body.Close()
-	c.SessionID = ""
+	c.setSessionID("")
 	c.initialized = false
 	return nil
+}
+
+func (c *Client) session() (id, version string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.SessionID, c.ProtocolVer
+}
+
+func (c *Client) setSessionID(id string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.SessionID = id
 }
 
 func (c *Client) callRPC(ctx context.Context, method string, params any) (json.RawMessage, error) {
@@ -265,7 +290,7 @@ func (c *Client) callRPC(ctx context.Context, method string, params any) (json.R
 	defer resp.Body.Close()
 
 	if sid := resp.Header.Get("Mcp-Session-Id"); sid != "" {
-		c.SessionID = sid
+		c.setSessionID(sid)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		errBody, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
@@ -298,7 +323,7 @@ func (c *Client) notifyRPC(ctx context.Context, method string, params any) error
 	}
 	defer resp.Body.Close()
 	if sid := resp.Header.Get("Mcp-Session-Id"); sid != "" {
-		c.SessionID = sid
+		c.setSessionID(sid)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		errBody, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
@@ -344,11 +369,12 @@ func (c *Client) postOnce(ctx context.Context, body []byte, token string) (*http
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
-	if c.SessionID != "" {
-		req.Header.Set("Mcp-Session-Id", c.SessionID)
+	sessionID, version := c.session()
+	if sessionID != "" {
+		req.Header.Set("Mcp-Session-Id", sessionID)
 	}
-	if c.ProtocolVer != "" {
-		req.Header.Set("MCP-Protocol-Version", c.ProtocolVer)
+	if version != "" {
+		req.Header.Set("MCP-Protocol-Version", version)
 	}
 	return c.httpClient().Do(req)
 }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"sync/atomic"
 	"testing"
 )
@@ -102,5 +103,43 @@ func TestClientJSONAndSSEAndAuthRetry(t *testing.T) {
 
 	if err := client.Close(context.Background()); err != nil {
 		t.Fatalf("Close failed: %v", err)
+	}
+}
+
+// The TUI makes calls in parallel, starting with the first ones.
+func TestClientConcurrentCalls(t *testing.T) {
+	var handshakes atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			ID     json.RawMessage `json:"id"`
+			Method string          `json:"method"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Mcp-Session-Id", "session")
+		result := `{"content":[{"type":"text","text":"ok"}]}`
+		if req.Method == "initialize" {
+			handshakes.Add(1)
+			result = `{"protocolVersion":"2025-03-26"}`
+		}
+		fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%s,"result":%s}`, req.ID, result)
+	}))
+	defer srv.Close()
+
+	client := NewClient(srv.URL, nil)
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			if res, err := client.CallTool(context.Background(), "whoami", nil); err != nil || res.Text() != "ok" {
+				t.Errorf("CallTool = %+v, %v", res, err)
+			}
+		})
+	}
+	wg.Wait()
+	if n := handshakes.Load(); n != 1 {
+		t.Errorf("%d handshakes, want 1", n)
 	}
 }

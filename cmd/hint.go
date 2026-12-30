@@ -1,17 +1,13 @@
 package cmd
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
-	"github.com/Andrew-Girgis/stratachisel/internal/strata"
+	"github.com/Andrew-Girgis/stratachisel/internal/render"
 	"github.com/Andrew-Girgis/stratachisel/internal/workspace"
 	"github.com/spf13/cobra"
 )
@@ -64,7 +60,7 @@ func (a *app) hintCmd() *cobra.Command {
 				return fmt.Errorf("StrataScratch has no hints for question %d", pr.id)
 			}
 			if level < 1 || level > total {
-				return fmt.Errorf("there is no hint %d; question %d has %s", level, pr.id, plural(total, "hint"))
+				return fmt.Errorf("there is no hint %d; question %d has %s", level, pr.id, render.Plural(total, "hint"))
 			}
 			first, last := level, level
 			if all {
@@ -93,19 +89,19 @@ func (a *app) hintCmd() *cobra.Command {
 			p := a.stdout(cmd)
 			for n := first; n <= last; n++ {
 				if n > first {
-					p.blank()
+					p.Blank()
 				}
-				p.line(bold, fmt.Sprintf("Hint %d of %d", n, total))
-				p.blank()
-				p.markdown(hints[n-1])
+				p.Line(render.Bold, fmt.Sprintf("Hint %d of %d", n, total))
+				p.Blank()
+				p.Markdown(hints[n-1])
 			}
 			if last < total {
 				next := fmt.Sprintf("Next: %s --level %d", pr.commandFor("hint", len(args) == 0), last+1)
 				if last+1 == total {
 					next += " (often the complete solution)"
 				}
-				p.blank()
-				p.line(dim, next)
+				p.Blank()
+				p.Line(render.Dim, next)
 			}
 			return nil
 		},
@@ -150,7 +146,9 @@ func (a *app) solutionCmd() *cobra.Command {
 			if asJSON {
 				return printJSON(cmd.OutOrStdout(), q.Raw)
 			}
-			a.stdout(cmd).solution(q, pr)
+			p := a.stdout(cmd)
+			p.Title(q, pr.variant())
+			p.Solution(q, pr.variant(), "--lang")
 			return nil
 		},
 	}
@@ -159,99 +157,6 @@ func (a *app) solutionCmd() *cobra.Command {
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "Show the solution without asking")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Print StrataScratch's JSON response")
 	return cmd
-}
-
-// variants reads a solution or walkthrough, which the API sends as a string or
-// as an object keyed by language or framework. A plain string has the key "".
-// Empty and null entries are left out.
-func variants(raw json.RawMessage) map[string]string {
-	raw = bytes.TrimSpace(raw)
-	if len(raw) == 0 {
-		return nil
-	}
-	entries := map[string]json.RawMessage{}
-	if json.Unmarshal(raw, &entries) != nil {
-		entries = map[string]json.RawMessage{"": raw}
-	}
-	found := map[string]string{}
-	for key, value := range entries {
-		var text string
-		if json.Unmarshal(value, &text) != nil {
-			text = string(value) // not a form we know, but better shown than hidden
-		}
-		if strings.TrimSpace(text) != "" {
-			found[key] = text
-		}
-	}
-	return found
-}
-
-func (p *printer) solution(q *strata.Question, pr *problem) {
-	p.titleLines(q, pr)
-	shown := false
-
-	byLanguage := variants(q.Solutions)
-	languages := slices.Sorted(maps.Keys(byLanguage))
-	if len(byLanguage) > 0 {
-		shown = true
-		language := pr.codeType.String()
-		code, ok := byLanguage[language]
-		if !ok {
-			code, ok = byLanguage[""]
-		}
-		if ok {
-			p.heading("Solution")
-			p.code(code)
-		} else {
-			p.blank()
-			p.printf("The author has no %s solution.\n", language)
-		}
-		others := slices.DeleteFunc(languages, func(name string) bool { return name == language || name == "" })
-		if len(others) > 0 {
-			p.blank()
-			p.line(dim, "Other languages (--lang): "+strings.Join(others, ", "))
-		}
-	}
-
-	for _, part := range []struct {
-		title string
-		raw   json.RawMessage
-		prose bool
-	}{
-		{"Solution", q.Solution, pr.qtype == strata.QuestionTypeTechnical},
-		{"Walkthrough", q.Walkthrough, true},
-	} {
-		texts := variants(part.raw)
-		if text, ok := texts[pr.framework]; ok {
-			texts = map[string]string{pr.framework: text}
-		} else if text, ok := texts[pr.codeType.String()]; ok {
-			texts = map[string]string{pr.codeType.String(): text}
-		}
-		for _, key := range slices.Sorted(maps.Keys(texts)) {
-			shown = true
-			title := part.title
-			if key != "" {
-				title += " (" + key + ")"
-			}
-			p.heading(title)
-			if part.prose {
-				p.markdown(texts[key])
-			} else {
-				p.code(texts[key])
-			}
-		}
-	}
-	if !shown {
-		p.blank()
-		p.printf("StrataScratch has no solution for this question.\n")
-	}
-}
-
-// code prints source code unwrapped and unindented, so that it can be copied.
-func (p *printer) code(text string) {
-	for line := range strings.SplitSeq(strings.Trim(printable(text), "\n"), "\n") {
-		p.line(cyan, line)
-	}
 }
 
 func (a *app) resetCmd() *cobra.Command {
@@ -303,7 +208,7 @@ func (a *app) resetCmd() *cobra.Command {
 				return err
 			}
 			p := a.stdout(cmd)
-			p.printf("%s %s to %s starter code\n", p.paint(passStyle, "Reset"), path, variantLabel(pr.codeType, pr.framework, firstNonEmpty(q.Mode, pr.mode)))
+			p.Printf("%s %s to %s starter code\n", p.Paint(render.PassStyle, "Reset"), path, render.VariantLabel(pr.codeType, pr.framework, firstNonEmpty(q.Mode, pr.mode)))
 			return nil
 		},
 	}

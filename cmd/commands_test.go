@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -20,6 +22,8 @@ import (
 	"github.com/Andrew-Girgis/stratachisel/internal/mcp"
 	"github.com/Andrew-Girgis/stratachisel/internal/strata"
 	"github.com/Andrew-Girgis/stratachisel/internal/workspace"
+	"github.com/charmbracelet/bubbles/spinner"
+	tea "github.com/charmbracelet/bubbletea"
 )
 
 type toolCall struct {
@@ -659,22 +663,6 @@ func TestSubmitFunction(t *testing.T) {
 	contains(t, h.ok("submit", "--assistant").stdout, "Test 9\nInput: 1\nExpected: 2\nIndexError: out of range\n")
 }
 
-func TestEncodedException(t *testing.T) {
-	for in, want := range map[string]string{
-		`"NameError: x\n"`: "NameError: x\n",
-		`"  File \"a\"\n\nSyntaxError: '(' was never closed\n"`: "  File \"a\"\n\nSyntaxError: '(' was never closed\n",
-		`"KeyboardInterrupt\n"`:                                 "KeyboardInterrupt\n",
-		`"line one\nline two"`:                                  "",
-		`"ValueError: a string that was returned"`:              "",
-		`[1, 2]`: "",
-		`null`:   "",
-	} {
-		if got := encodedException(in); got != want {
-			t.Errorf("encodedException(%s) = %q, want %q", in, got, want)
-		}
-	}
-}
-
 func TestHint(t *testing.T) {
 	h := newHarness(t, questionPayload(algorithmQuestion))
 	dir := h.open("10395", "--type", "algorithm")
@@ -967,49 +955,133 @@ func TestColor(t *testing.T) {
 	lacks(t, h.ok("list").stdout, "\x1b")
 }
 
-func TestTableFitsTerminal(t *testing.T) {
-	cols := []column{{title: "ID", right: true}, {title: "ACCESS", extra: true}, {title: "TITLE", flex: true}, {title: "NOTE", flex: true}}
-	rows := [][]cell{{{"1", plain}, {"Locked", plain}, {"日本語のタイトルです", plain}, {"line one\nline two", plain}}}
-	for _, tc := range []struct {
-		width   int
-		want    string
-		omitted []string
-	}{
-		{0, "ID  ACCESS  TITLE                 NOTE\n 1  Locked  日本語のタイトルです  line one⏎line two\n", nil},
-		{40, "ID  ACCESS  TITLE          NOTE\n 1  Locked  日本語のタイ…  line one⏎lin…\n", nil},
-		{20, "ID  TITLE    NOTE\n 1  日本語…  line o…\n", nil},
-		{14, "ID  TITLE\n 1  日本語の…\n", []string{"NOTE"}},
-	} {
-		var b strings.Builder
-		omitted := (&printer{w: &b, width: tc.width}).table(cols, rows)
-		if !slices.Equal(omitted, tc.omitted) {
-			t.Errorf("width %d: omitted %v, want %v", tc.width, omitted, tc.omitted)
-		}
-		for line := range strings.Lines(b.String()) {
-			if got := displayWidth(strings.TrimSuffix(line, "\n")); tc.width > 0 && got > tc.width {
-				t.Errorf("width %d: line is %d wide: %s", tc.width, got, line)
+// screen starts the TUI in a terminal and returns the first screen it shows.
+func (h *harness) screen(args ...string) (string, error) {
+	h.t.Helper()
+	h.fake.calls = nil
+	a := newApp()
+	a.newCaller = func(*app) (strata.ToolCaller, error) { return h.fake, nil }
+	a.terminal = func(any) (int, bool) { return 100, true }
+	view := ""
+	a.startTUI = func(_ context.Context, model tea.Model) error {
+		var run func(tea.Cmd)
+		run = func(cmd tea.Cmd) {
+			if cmd == nil {
+				return
+			}
+			switch msg := cmd().(type) {
+			case spinner.TickMsg:
+			case tea.BatchMsg:
+				for _, c := range msg {
+					run(c)
+				}
+			default:
+				var next tea.Cmd
+				model, next = model.Update(msg)
+				run(next)
 			}
 		}
-		if b.String() != tc.want {
-			t.Errorf("width %d:\n%s\nwant:\n%s", tc.width, b.String(), tc.want)
+		model, _ = model.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+		run(model.Init())
+		view = model.View()
+		return nil
+	}
+	root := a.rootCmd()
+	root.SetArgs(args)
+	root.SetOut(io.Discard)
+	root.SetErr(io.Discard)
+	return view, friendlyError(root.ExecuteContext(h.t.Context()))
+}
+
+func TestTUI(t *testing.T) {
+	h := newHarness(t, map[string]string{"whoami": whoami, "list_questions": catalog})
+	for _, args := range [][]string{nil, {"tui"}} {
+		if view, err := h.screen(args...); !errors.Is(err, auth.ErrNotLoggedIn) || view != "" {
+			t.Errorf("%v without a login: %v", args, err)
 		}
+		h.notCalled()
+	}
+
+	h.logIn(auth.Credentials{AccessToken: "x"})
+	view, err := h.screen()
+	if err != nil {
+		t.Fatal(err)
+	}
+	contains(t, view, "andrew · Free", "[1:Analytical]", "Share of Active Users")
+	if h.fake.closed == 0 {
+		t.Error("the session was not closed")
+	}
+
+	view, err = h.screen("tui", "-t", "ml-coding", "-d", "hard", "-c", "Google", "--premium", "--mode", "debug")
+	if err != nil {
+		t.Fatal(err)
+	}
+	contains(t, view, "[3:ML Coding]", "Difficulty: Hard", "Access: Premium", "Company: Google", "Mode: debug")
+	if _, err := h.screen("tui", "--free"); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.fake.calls[1].args["is_freemium"]; got != true {
+		t.Errorf("is_freemium = %v", got)
+	}
+
+	for _, tc := range []struct{ want, args string }{
+		{"exclude each other", "tui --free --premium"},
+		{"unknown question type", "tui --type bogus"},
+		{"unknown difficulty", "tui --difficulty 4"},
+		{"--mode is only for", "tui --mode debug"},
+		{"unknown command", "bogus"},
+	} {
+		if _, err := h.screen(strings.Fields(tc.args)...); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: error = %v, want one containing %q", tc.args, err, tc.want)
+		}
+		h.notCalled()
+	}
+	t.Setenv(config.EnvLang, "cobol")
+	if _, err := h.screen(); err == nil || !strings.Contains(err.Error(), "default_language") {
+		t.Errorf("error = %v", err)
 	}
 }
 
-func TestMarkdown(t *testing.T) {
-	var b strings.Builder
-	p := &printer{w: &b, width: 24}
-	p.markdown("-- ## not a heading\r\n## Heading\r\n- a list item that is long enough to wrap\r\nbreak\\\r\n```python\r\nx = 'a line of code is never wrapped'\r\n```\r\n\x1b[2Jend")
-	want := `## not a heading
-Heading
-- a list item that is
-  long enough to wrap
-break
-    x = 'a line of code is never wrapped'
-[2Jend
-`
-	if b.String() != want {
-		t.Errorf("markdown printed:\n%s\nwant:\n%s", b.String(), want)
+func TestTUIWithoutTerminal(t *testing.T) {
+	h := newHarness(t, nil)
+	h.logIn(auth.Credentials{AccessToken: "x"})
+	h.fails("needs a terminal", "tui")
+
+	for _, tc := range []struct {
+		args []string
+		want []string
+	}{
+		{nil, []string{"Usage:", "Practice:", "tui ", "list "}},
+		{[]string{"tui", "--help"}, []string{"Usage:", "--type", "--difficulty", "--company", "--free", "--premium", "--mode"}},
+	} {
+		a := newApp()
+		a.terminal = func(any) (int, bool) { return 0, false }
+		a.startTUI = func(context.Context, tea.Model) error { return errors.New("the TUI was started") }
+		var stdout bytes.Buffer
+		root := a.rootCmd()
+		root.SetArgs(append([]string{}, tc.args...))
+		root.SetOut(&stdout)
+		if err := root.ExecuteContext(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		contains(t, stdout.String(), tc.want...)
+	}
+	h.notCalled()
+}
+
+// Bubble Tea must not question the terminal when other commands start; see
+// package noquery.
+func TestNoTerminalQuery(t *testing.T) {
+	cmd := exec.Command(os.Args[0], "-test.run=^$")
+	cmd.Env = append(os.Environ(), "GODEBUG=inittrace=1")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatal(err)
+	}
+	guard := bytes.Index(out, []byte("init github.com/Andrew-Girgis/stratachisel/internal/noquery "))
+	bubbletea := bytes.Index(out, []byte("init github.com/charmbracelet/bubbletea "))
+	if guard < 0 || bubbletea < 0 || guard > bubbletea {
+		t.Errorf("noquery must be initialized before Bubble Tea (positions %d and %d):\n%s", guard, bubbletea, out)
 	}
 }
 

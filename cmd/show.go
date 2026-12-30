@@ -3,10 +3,10 @@ package cmd
 import (
 	"encoding/json"
 	"fmt"
-	"regexp"
 	"strconv"
 	"strings"
 
+	"github.com/Andrew-Girgis/stratachisel/internal/render"
 	"github.com/Andrew-Girgis/stratachisel/internal/strata"
 	"github.com/spf13/cobra"
 )
@@ -41,7 +41,7 @@ func (a *app) showCmd() *cobra.Command {
 				}
 				return printJSON(cmd.OutOrStdout(), data)
 			}
-			a.stdout(cmd).question(q, pr, len(args) == 0)
+			printQuestion(a.stdout(cmd), q, pr, len(args) == 0)
 			return nil
 		},
 	}
@@ -65,84 +65,13 @@ func withoutSpoilers(q *strata.Question) (map[string]json.RawMessage, error) {
 	return fields, nil
 }
 
-// titleLines prints the title of a question and a line of facts about it.
-func (p *printer) titleLines(q *strata.Question, pr *problem) {
-	p.line(bold, oneLine(q.DisplayTitle()))
-	d := p.difficulty(q.Difficulty)
-	facts := []string{fmt.Sprintf("#%d", q.ID), p.paint(d.style, d.text), typeLabels[pr.qtype]}
-	if pr.qtype != strata.QuestionTypeTechnical {
-		facts = append(facts, variantLabel(pr.codeType, pr.framework, firstNonEmpty(q.Mode, pr.mode)))
-	}
-	if q.IsFreemium {
-		facts = append(facts, "Free")
-	} else {
-		facts = append(facts, "Premium")
-	}
-	p.printf("%s\n", strings.Join(facts, " · "))
-}
-
-func variantLabel(ct strata.CodeType, framework, mode string) string {
-	label := ct.String()
-	if framework != "" {
-		label += " (" + framework + ")"
-	}
-	if mode != "" {
-		label += ", " + mode + " mode"
-	}
-	return label
-}
-
-func (p *printer) question(q *strata.Question, pr *problem, inFolder bool) {
-	p.titleLines(q, pr)
+func printQuestion(p *render.Printer, q *strata.Question, pr *problem, inFolder bool) {
+	p.Title(q, pr.variant())
 	if pr.dir != "" {
-		p.printf("%s\n", p.paint(dim, "Local: "+pr.dir))
+		p.Line(render.Dim, "Local: "+pr.dir)
 	}
-	p.blank()
-	p.markdown(q.Question)
-	if strings.TrimSpace(q.Constraints) != "" {
-		p.heading("Constraints")
-		p.markdown(q.Constraints)
-	}
-
-	if len(q.Datasets) > 0 {
-		p.heading("Datasets")
-		for i, d := range q.Datasets {
-			if i > 0 {
-				p.blank()
-			}
-			p.line(cyan, oneLine(d.Name))
-			var rows [][]cell
-			for _, c := range d.Columns {
-				rows = append(rows, []cell{{c.Name, plain}, {c.Type, dim}})
-			}
-			p.table([]column{{title: "COLUMN", flex: true}, {title: "TYPE", flex: true}}, rows)
-		}
-	}
-	if len(q.SupportedLanguages) > 0 {
-		p.heading("Languages")
-		for _, line := range wrap(strings.Join(q.SupportedLanguages, ", "), p.proseWidth()) {
-			p.printf("%s\n", printable(line))
-		}
-	}
-
-	if q.FunctionName != "" {
-		p.heading("Function")
-		p.line(cyan, signature(q, pr.framework))
-	}
-	if len(q.Tests) > 0 {
-		p.heading("Sample tests")
-		for i, t := range q.Tests {
-			if i > 0 {
-				p.blank()
-			}
-			p.line(bold, fmt.Sprintf("Test %d", t.ID))
-			if t.Description != "" {
-				p.markdown(t.Description)
-			}
-			p.field("Input", firstNonEmpty(t.NamedInput, t.Input))
-			p.field("Output", t.Output)
-		}
-	}
+	p.Blank()
+	p.Question(q, pr.framework)
 
 	var notes []string
 	if len(q.Modes) > 1 {
@@ -155,20 +84,9 @@ func (p *printer) question(q *strata.Question, pr *problem, inFolder bool) {
 		notes = append(notes, "Start it: "+pr.commandFor("open", false))
 	}
 	if len(notes) > 0 {
-		p.blank()
+		p.Blank()
 	}
 	for _, note := range notes {
-		p.line(dim, note)
+		p.Line(render.Dim, note)
 	}
-}
-
-// signature returns the first line of the function to write, as the starter code
-// has it.
-func signature(q *strata.Question, framework string) string {
-	name := regexp.QuoteMeta(q.FunctionName)
-	def := regexp.MustCompile(`(?m)^[ \t]*(def\s+` + name + `\s*\([^)]*\)[^:\n]*):`)
-	if m := def.FindStringSubmatch(q.StarterCode(framework)); m != nil {
-		return strings.Join(strings.Fields(m[1]), " ")
-	}
-	return fmt.Sprintf("def %s(%s)", q.FunctionName, strings.Join(q.ParameterNames, ", "))
 }

@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Andrew-Girgis/stratachisel/internal/render"
 	"github.com/Andrew-Girgis/stratachisel/internal/strata"
 	"github.com/Andrew-Girgis/stratachisel/internal/workspace"
 	"github.com/spf13/cobra"
@@ -96,7 +97,7 @@ func (a *app) listCmd() *cobra.Command {
 			if end := offset + len(list.Questions); len(list.Questions) > 0 && end < list.Count {
 				next = nextPage(cmd, end)
 			}
-			a.stdout(cmd).questionList(list, params, local, next)
+			printQuestionList(a.stdout(cmd), list, params, local, next)
 			return nil
 		},
 	}
@@ -114,39 +115,32 @@ func (a *app) listCmd() *cobra.Command {
 	return cmd
 }
 
-func (p *printer) questionList(list *strata.QuestionList, params strata.ListQuestionsParams, local map[int]string, next string) {
-	label := typeLabels[params.QuestionType]
+func printQuestionList(p *render.Printer, list *strata.QuestionList, params strata.ListQuestionsParams, local map[int]string, next string) {
+	label := render.TypeLabels[params.QuestionType]
 	if len(list.Questions) == 0 {
 		if list.Count > 0 {
-			p.printf("No %s questions after the first %d.\n", label, list.Count)
+			p.Printf("No %s questions after the first %d.\n", label, list.Count)
 		} else {
-			p.printf("No %s questions match.\n", label)
+			p.Printf("No %s questions match.\n", label)
 		}
 		return
 	}
-	p.line(bold, fmt.Sprintf("%s questions (%d–%d of %d)", label, params.Offset+1, params.Offset+len(list.Questions), list.Count))
-	p.blank()
+	p.Line(render.Bold, fmt.Sprintf("%s questions (%d–%d of %d)", label, params.Offset+1, params.Offset+len(list.Questions), list.Count))
+	p.Blank()
 
-	var rows [][]cell
+	var rows [][]render.Cell
 	for _, q := range list.Questions {
-		access := cell{"Premium", cyan}
-		switch {
-		case q.Locked:
-			access = cell{"Locked", dim}
-		case q.IsFreemium:
-			access = cell{"Free", green}
-		}
-		badge := cell{}
+		badge := render.Cell{}
 		if _, ok := local[q.ID]; ok {
-			badge = cell{"●", cyan}
+			badge = render.Cell{Text: "●", Style: render.Cyan}
 		}
-		rows = append(rows, []cell{{strconv.Itoa(q.ID), plain}, p.difficulty(q.Difficulty), access, badge, {q.DisplayTitle(), plain}})
+		rows = append(rows, []render.Cell{render.Text(strconv.Itoa(q.ID)), render.Difficulty(q.Difficulty), render.Access(q), badge, render.Text(q.DisplayTitle())})
 	}
-	p.table([]column{{title: "ID", right: true}, {title: "DIFF"}, {title: "ACCESS", extra: true}, {title: "LOCAL", extra: true}, {title: "TITLE", flex: true}}, rows)
+	p.Table([]render.Column{{Title: "ID", Right: true}, {Title: "DIFF"}, {Title: "ACCESS", Extra: true}, {Title: "LOCAL", Extra: true}, {Title: "TITLE", Flex: true}}, rows)
 
-	p.blank()
+	p.Blank()
 	if next != "" {
-		p.line(dim, "Next page: "+next)
+		p.Line(render.Dim, "Next page: "+next)
 	}
 	verb := "open"
 	if params.QuestionType == strata.QuestionTypeTechnical {
@@ -156,7 +150,7 @@ func (p *printer) questionList(list *strata.QuestionList, params strata.ListQues
 	if params.QuestionType != strata.QuestionTypeEducational {
 		suffix = " --type " + typeFlagName(params.QuestionType)
 	}
-	p.line(dim, fmt.Sprintf("Start one: stratachisel %s <id>%s", verb, suffix))
+	p.Line(render.Dim, fmt.Sprintf("Start one: stratachisel %s <id>%s", verb, suffix))
 }
 
 // nextPage returns the command line that was given, with another offset.
@@ -212,19 +206,19 @@ func (a *app) companiesCmd() *cobra.Command {
 
 			p := a.stdout(cmd)
 			if len(list.Companies) == 0 {
-				p.printf("No companies match %q.\n", query)
+				p.Printf("No companies match %q.\n", query)
 				return nil
 			}
-			var rows [][]cell
+			var rows [][]render.Cell
 			for _, c := range list.Companies {
-				rows = append(rows, []cell{{strconv.Itoa(c.ID), plain}, {c.Name, plain}})
+				rows = append(rows, []render.Cell{render.Text(strconv.Itoa(c.ID)), render.Text(c.Name)})
 			}
-			p.table([]column{{title: "ID", right: true}, {title: "COMPANY", flex: true}}, rows)
-			p.blank()
+			p.Table([]render.Column{{Title: "ID", Right: true}, {Title: "COMPANY", Flex: true}}, rows)
+			p.Blank()
 			if len(list.Companies) == limit && limit < maxPageSize {
-				p.line(dim, fmt.Sprintf("Only the first %d are shown; see more with --limit", limit))
+				p.Line(render.Dim, fmt.Sprintf("Only the first %d are shown; see more with --limit", limit))
 			}
-			p.line(dim, "Filter with: stratachisel list --company-id <id>")
+			p.Line(render.Dim, "Filter with: stratachisel list --company-id <id>")
 			return nil
 		},
 	}

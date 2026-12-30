@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/Andrew-Girgis/stratachisel/internal/config"
+	"github.com/Andrew-Girgis/stratachisel/internal/render"
 	"github.com/Andrew-Girgis/stratachisel/internal/workspace"
 	"github.com/spf13/cobra"
 )
@@ -78,23 +79,23 @@ func (a *app) initCmd() *cobra.Command {
 				return err
 			}
 			p := a.stdout(cmd)
-			p.printf("Workspace: %s\n", res.Root)
-			rows := [][]cell{
-				{{"AGENTS.md", plain}, statusCell(res.Agents)},
-				{{"CLAUDE.md", plain}, statusCell(res.Claude)},
+			p.Printf("Workspace: %s\n", res.Root)
+			rows := [][]render.Cell{
+				{render.Text("AGENTS.md"), statusCell(res.Agents)},
+				{render.Text("CLAUDE.md"), statusCell(res.Claude)},
 			}
 			if writeConfig {
 				path, status, err := writeDefaultConfig()
 				if err != nil {
 					return err
 				}
-				rows = append(rows, []cell{{path, plain}, statusCell(status)})
+				rows = append(rows, []render.Cell{render.Text(path), statusCell(status)})
 			}
-			p.blank()
-			p.table([]column{{title: "FILE", flex: true}, {title: "STATUS"}}, rows)
+			p.Blank()
+			p.Table([]render.Column{{Title: "FILE", Flex: true}, {Title: "STATUS"}}, rows)
 			if !force && (res.Agents == workspace.Preserved || res.Claude == workspace.Preserved) {
-				p.blank()
-				p.line(dim, "Replace AGENTS.md and CLAUDE.md with the current version: stratachisel init --force")
+				p.Blank()
+				p.Line(render.Dim, "Replace AGENTS.md and CLAUDE.md with the current version: stratachisel init --force")
 			}
 			return nil
 		},
@@ -107,11 +108,11 @@ func (a *app) initCmd() *cobra.Command {
 	return cmd
 }
 
-func statusCell(status workspace.FileStatus) cell {
+func statusCell(status workspace.FileStatus) render.Cell {
 	if status == workspace.Created {
-		return cell{string(status), green}
+		return render.Cell{Text: string(status), Style: render.Green}
 	}
-	return cell{string(status), yellow}
+	return render.Cell{Text: string(status), Style: render.Yellow}
 }
 
 func writeDefaultConfig() (path string, status workspace.FileStatus, err error) {

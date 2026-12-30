@@ -17,6 +17,7 @@ import (
 	"os/exec"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -34,6 +35,11 @@ type Manager struct {
 	Scope      string
 	HTTPClient *http.Client
 	Store      *Store
+
+	// tokenMu serializes refreshes. The server replaces the refresh token on use,
+	// so of two at the same time, one would fail or save a token that is no longer
+	// valid.
+	tokenMu sync.Mutex
 }
 
 // NewManager creates an auth Manager with defaults.
@@ -372,6 +378,8 @@ func (m *Manager) Login(ctx context.Context, opts LoginOptions) (*Credentials, e
 
 // ValidToken returns a valid access token, refreshing automatically if near expiry.
 func (m *Manager) ValidToken(ctx context.Context) (string, error) {
+	m.tokenMu.Lock()
+	defer m.tokenMu.Unlock()
 	if m.Store == nil {
 		return "", errors.New("auth store not configured")
 	}
@@ -385,11 +393,17 @@ func (m *Manager) ValidToken(ctx context.Context) (string, error) {
 	if !creds.IsExpired(60 * time.Second) {
 		return creds.AccessToken, nil
 	}
-	return m.RefreshToken(ctx)
+	return m.refresh(ctx)
 }
 
 // RefreshToken refreshes the stored access token using the stored refresh token.
 func (m *Manager) RefreshToken(ctx context.Context) (string, error) {
+	m.tokenMu.Lock()
+	defer m.tokenMu.Unlock()
+	return m.refresh(ctx)
+}
+
+func (m *Manager) refresh(ctx context.Context) (string, error) {
 	if m.Store == nil {
 		return "", errors.New("auth store not configured")
 	}

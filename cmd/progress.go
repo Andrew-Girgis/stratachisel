@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/Andrew-Girgis/stratachisel/internal/render"
 	"github.com/Andrew-Girgis/stratachisel/internal/strata"
 	"github.com/spf13/cobra"
 )
@@ -23,18 +24,6 @@ func checkSince(since string) error {
 		}
 	}
 	return fmt.Errorf("invalid --since %q (want a date like 2026-01-31 or a time like 2026-01-31T09:00:00Z)", since)
-}
-
-// localTime formats a timestamp from the API in the local time zone.
-func localTime(timestamp, layout string) string {
-	if timestamp == "" {
-		return missingValue
-	}
-	t, err := time.Parse(time.RFC3339, timestamp)
-	if err != nil {
-		return timestamp
-	}
-	return t.Local().Format(layout)
 }
 
 func (a *app) progressCmd() *cobra.Command {
@@ -61,61 +50,13 @@ func (a *app) progressCmd() *cobra.Command {
 			if asJSON {
 				return printJSON(cmd.OutOrStdout(), progress)
 			}
-			a.stdout(cmd).progress(progress, since)
+			a.stdout(cmd).Progress(progress, since)
 			return nil
 		},
 	}
 	cmd.Flags().StringVar(&since, "since", "", sinceUsage)
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Print JSON")
 	return cmd
-}
-
-func (p *printer) progress(progress *strata.Progress, since string) {
-	p.printf("%s · %s plan\n", p.paint(bold, oneLine(progress.User.Username)), oneLine(progress.User.Plan.Name))
-	if since != "" {
-		p.line(dim, "Activity since "+since)
-	}
-	p.blank()
-
-	var rows [][]cell
-	for _, c := range []struct {
-		qtype    string
-		progress strata.TypeProgress
-	}{
-		{strata.QuestionTypeEducational, progress.Educational},
-		{strata.QuestionTypeAlgorithm, progress.Algorithm},
-		{strata.QuestionTypeMLCoding, progress.MLCoding},
-		{strata.QuestionTypeStatsCoding, progress.StatsCoding},
-		{strata.QuestionTypeVisual, progress.Visual},
-		{strata.QuestionTypeTechnical, progress.Technical},
-	} {
-		solved := cell{missingValue, dim} // concept questions are not graded
-		if n := c.progress.QuestionsSolved; n != nil {
-			solved = count(*n)
-			if *n > 0 {
-				solved.style = green
-			}
-		}
-		rows = append(rows, []cell{
-			{typeLabels[c.qtype], plain},
-			solved,
-			count(c.progress.QuestionsAttempted),
-			// The API sends one or the other, depending on the type.
-			count(c.progress.TotalAttempts + c.progress.TotalSubmissions),
-			{localTime(c.progress.LastAttemptAt, "Jan 2, 2006"), plain},
-		})
-	}
-	p.table([]column{
-		{title: "CATEGORY"}, {title: "SOLVED", right: true}, {title: "ATTEMPTED", right: true},
-		{title: "RUNS/SUBMISSIONS", right: true, extra: true}, {title: "LAST ACTIVITY", extra: true},
-	}, rows)
-}
-
-func count(n int) cell {
-	if n == 0 {
-		return cell{"0", dim}
-	}
-	return cell{strconv.Itoa(n), plain}
 }
 
 func (a *app) attemptsCmd() *cobra.Command {
@@ -175,10 +116,10 @@ func (a *app) attemptsCmd() *cobra.Command {
 			}
 
 			p := a.stdout(cmd)
-			p.attempts(list, params)
+			p.Attempts(list, params)
 			if len(list.Attempts) == limit { // the API does not say if there are more
-				p.blank()
-				p.line(dim, "Next page: "+nextPage(cmd, offset+limit))
+				p.Blank()
+				p.Line(render.Dim, "Next page: "+nextPage(cmd, offset+limit))
 			}
 			return nil
 		},
@@ -192,46 +133,4 @@ func (a *app) attemptsCmd() *cobra.Command {
 	f.IntVar(&offset, "offset", 0, "Number of results to skip")
 	f.BoolVar(&asJSON, "json", false, "Print JSON")
 	return cmd
-}
-
-func (p *printer) attempts(list *strata.AttemptList, params strata.GetMyAttemptsParams) {
-	label := typeLabels[params.QuestionType]
-	if len(list.Attempts) == 0 {
-		p.printf("No %s attempts found.\n", label)
-		return
-	}
-	p.line(bold, fmt.Sprintf("%s attempts (%d–%d)", label, params.Offset+1, params.Offset+len(list.Attempts)))
-	p.blank()
-
-	functionType := strata.IsFunctionType(params.QuestionType)
-	var rows [][]cell
-	for _, at := range list.Attempts {
-		language := cell{missingValue, dim}
-		if at.CodeType.Valid() {
-			language = cell{at.CodeType.String(), plain}
-		} else if functionType {
-			language = cell{strata.CodeTypePython.String(), plain}
-		}
-		kind := "Run"
-		if at.IsSolutionSubmission || functionType { // runs of functions are not stored
-			kind = "Submit"
-		}
-		result := cell{missingValue, dim}
-		if at.IsCorrect != nil {
-			result = cell{"FAIL", red}
-			if *at.IsCorrect {
-				result = cell{"PASS", green}
-			}
-		}
-		rows = append(rows, []cell{
-			{localTime(at.Created, "Jan 2, 2006 15:04"), plain},
-			{strconv.Itoa(at.QuestionID), plain},
-			language, {kind, plain}, result,
-			{firstNonEmpty(at.Source, missingValue), dim},
-		})
-	}
-	p.table([]column{
-		{title: "DATE"}, {title: "QUESTION", right: true}, {title: "LANGUAGE", extra: true},
-		{title: "TYPE", extra: true}, {title: "RESULT"}, {title: "SOURCE", extra: true},
-	}, rows)
 }

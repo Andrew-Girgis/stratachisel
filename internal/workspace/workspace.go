@@ -155,6 +155,23 @@ func Scaffold(root string, q *strata.Question, opts ScaffoldOptions) (*ScaffoldR
 	return res, nil
 }
 
+// Preview returns the starter code and metadata that Scaffold would use for a new
+// folder, without writing anything.
+func Preview(root string, q *strata.Question, opts ScaffoldOptions) (code string, meta *ProblemMeta, err error) {
+	root, err = absRoot(root)
+	if err != nil {
+		return "", nil, err
+	}
+	if q == nil {
+		return "", nil, errors.New("preview: question must not be nil")
+	}
+	q = normalized(q)
+	if meta, _, err = planProblem(filepath.Join(root, dirName(q)), q, opts); err != nil {
+		return "", nil, err
+	}
+	return renderStarter(q, meta), meta, nil
+}
+
 // ResetSolution replaces the solution in problemDir with fresh starter code,
 // whether or not opts.Force is set, and returns its path. It also refreshes
 // problem.md and problem.json so that they match the new solution.

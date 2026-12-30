@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/Andrew-Girgis/stratachisel/internal/render"
 	"github.com/Andrew-Girgis/stratachisel/internal/strata"
 	"github.com/spf13/cobra"
 )
@@ -57,11 +58,11 @@ func (a *app) runCmd() *cobra.Command {
 				if asJSON {
 					return printJSON(cmd.OutOrStdout(), res.Raw)
 				}
-				maxRows := maxResultRows
+				maxRows := render.MaxResultRows
 				if showAll {
 					maxRows = 0
 				}
-				a.stdout(cmd).runResult(res, maxRows)
+				a.stdout(cmd).RunResult(res, maxRows, "see them with --all or --json")
 				return nil
 			}
 
@@ -102,7 +103,7 @@ func (a *app) runCmd() *cobra.Command {
 					namedInput = t.NamedInput
 				}
 			}
-			a.stdout(cmd).testResult(res, title, namedInput)
+			a.stdout(cmd).TestResult(res, title, namedInput)
 			return nil
 		},
 	}
@@ -112,18 +113,9 @@ func (a *app) runCmd() *cobra.Command {
 	f.IntVar(&id, "id", 0, "Question ID, for a file outside of its problem folder")
 	f.IntVar(&testID, "test-id", 0, "Function questions: sample test to run (default: the first)")
 	f.StringVar(&input, "input", "", "Function questions: your own test input, written like the sample inputs")
-	f.BoolVar(&showAll, "all", false, fmt.Sprintf("Show all result rows, not only the first %d", maxResultRows))
+	f.BoolVar(&showAll, "all", false, fmt.Sprintf("Show all result rows, not only the first %d", render.MaxResultRows))
 	f.BoolVar(&asJSON, "json", false, "Print StrataScratch's JSON response")
 	return cmd
-}
-
-func (p *printer) runResult(res *strata.RunCodeResult, maxRows int) {
-	if res.Error != "" {
-		p.printf("%s after %s\n\n", p.paint(failStyle, "ERROR"), duration(res.ExecutionTime))
-	} else {
-		p.printf("%s in %s\n\n", p.paint(passStyle, "Ran"), duration(res.ExecutionTime))
-	}
-	p.execution(&res.Execution, maxRows, "see them with --all or --json")
 }
 
 func (a *app) submitCmd() *cobra.Command {
@@ -151,7 +143,7 @@ func (a *app) submitCmd() *cobra.Command {
 			}
 			title := fmt.Sprintf("Question %d", src.id)
 			if src.meta != nil {
-				title = fmt.Sprintf("%s (#%d)", oneLine(src.meta.Title), src.id)
+				title = fmt.Sprintf("%s (#%d)", render.OneLine(src.meta.Title), src.id)
 			}
 
 			if !strata.IsFunctionType(src.qtype) {
@@ -168,7 +160,7 @@ func (a *app) submitCmd() *cobra.Command {
 				if asJSON {
 					return printJSON(cmd.OutOrStdout(), res.Raw)
 				}
-				a.stdout(cmd).checkResult(res, title, writtenBy)
+				a.stdout(cmd).CheckResult(res, title, writtenBy, render.MaxResultRows, "see them with --json")
 				return nil
 			}
 
@@ -186,7 +178,7 @@ func (a *app) submitCmd() *cobra.Command {
 			if asJSON {
 				return printJSON(cmd.OutOrStdout(), res.Raw)
 			}
-			a.stdout(cmd).functionCheckResult(res, src.tests(), title, writtenBy)
+			a.stdout(cmd).FunctionCheckResult(res, src.tests(), title, writtenBy)
 			return nil
 		},
 	}

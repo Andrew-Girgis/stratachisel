@@ -3,27 +3,21 @@ package cmd
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 
 	"github.com/Andrew-Girgis/stratachisel/internal/config"
+	"github.com/Andrew-Girgis/stratachisel/internal/render"
 	"github.com/Andrew-Girgis/stratachisel/internal/strata"
 	"github.com/Andrew-Girgis/stratachisel/internal/workspace"
 	"github.com/spf13/cobra"
 )
-
-var typeLabels = map[string]string{
-	strata.QuestionTypeEducational: "Analytical",
-	strata.QuestionTypeAlgorithm:   "Algorithm",
-	strata.QuestionTypeMLCoding:    "ML Coding",
-	strata.QuestionTypeStatsCoding: "Stats Coding",
-	strata.QuestionTypeVisual:      "Visual",
-	strata.QuestionTypeTechnical:   "Concept",
-}
 
 // typeFlagNames are the names the --type flag is documented with.
 var typeFlagNames = map[string]string{
@@ -187,6 +181,10 @@ func defaultCodeType(cfg config.Config) (strata.CodeType, error) {
 	return ct, nil
 }
 
+func (pr *problem) variant() render.Variant {
+	return render.Variant{QuestionType: pr.qtype, CodeType: pr.codeType, Framework: pr.framework, Mode: pr.mode}
+}
+
 // fetch gets the question from StrataScratch.
 func (pr *problem) fetch(ctx context.Context, client *strata.Client, withSolution bool) (*strata.Question, error) {
 	params := strata.GetQuestionParams{
@@ -201,7 +199,7 @@ func (pr *problem) fetch(ctx context.Context, client *strata.Client, withSolutio
 	}
 	q, err := client.GetQuestion(ctx, params)
 	if toolErr, ok := errors.AsType[*strata.ToolError](err); ok && toolErr.Code == "not_found" {
-		return nil, fmt.Errorf("there is no %s question %d; if it is of another type, give its --type", typeLabels[pr.qtype], pr.id)
+		return nil, fmt.Errorf("there is no %s question %d; if it is of another type, give its --type", render.TypeLabels[pr.qtype], pr.id)
 	}
 	return q, err
 }
@@ -399,6 +397,14 @@ func (a *app) confirm(cmd *cobra.Command, yes bool, question, refusal string) er
 		return nil
 	}
 	return errors.New("cancelled")
+}
+
+// printJSON writes v, or v as it is if it is already JSON, indented.
+func printJSON(w io.Writer, v any) error {
+	enc := json.NewEncoder(w)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	return enc.Encode(v)
 }
 
 func firstNonEmpty(values ...string) string {
