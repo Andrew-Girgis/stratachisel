@@ -4,10 +4,15 @@ Go CLI (and upcoming Bubble Tea TUI) for StrataScratch powered by StrataScratch'
 
 ## Layout
 
-- `main.go` — entrypoint calling `cmd.Execute()`
-- `cmd/` — Cobra commands (`root.go`, `auth.go`, `inspect.go`)
+- `main.go` — entrypoint calling `cmd.Execute()`; the only place that prints errors
+- `cmd/` — Cobra commands, built by methods of `app` (`root.go`), which holds the dependencies that tests replace
+  - `problem.go` — resolves IDs, files, flags and the current folder to a question
+  - `printer.go`, `results.go` — terminal output (color, width-aware tables, wrapping); `terminal_*.go` — terminal detection
+  - `commands_test.go` — runs commands against a fake `strata.ToolCaller`
 - `internal/auth/` — OAuth 2.1 discovery (RFC 9728 / RFC 8414), dynamic client registration (RFC 7591), PKCE loopback login, token auto-refresh, revocation, and `auth.json` store
 - `internal/mcp/` — Streamable HTTP JSON-RPC 2.0 + SSE MCP client with session tracking and 401 refresh-and-retry
+- `internal/strata/` — typed client for StrataScratch's MCP tools
+- `internal/config/`, `internal/workspace/`, `internal/editor/` — `config.toml`, local problem folders, editor launching
 - `bin/stratachisel` — compiled local binary (gitignored)
 
 ## Commands
@@ -21,4 +26,6 @@ go build -o bin/stratachisel .
 
 - Local tokens live in `~/.config/stratachisel/auth.json` (or `$STRATACHISEL_CONFIG_DIR/auth.json`) with `0600` permissions. Never commit or log tokens.
 - Live calls to `check_solution` and `check_function_solution` accept `written_by: "user"` (recorded in solve history) vs. `"assistant"` (checked without recording).
+- `run_code` is always recorded in the user's attempt history, so don't call it (or `submit` without `--assistant`) against the live server when testing.
+- In `results_diff`, `missing_author_rows_ids` are the user's extra rows and `missing_user_rows_ids` are the expected rows they lack.
 - StrataScratch's MCP server currently negotiates protocol version `2025-03-26`.

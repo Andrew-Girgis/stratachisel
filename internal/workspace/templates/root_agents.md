@@ -18,6 +18,6 @@ Run these inside a question's folder:
 - `stratachisel show`: show the question.
 - `stratachisel run`: run the solution without grading it.
 - `stratachisel submit`: grade the solution and record it in the user's solve history. Agents must add `--assistant`.
-- `stratachisel hint`: reveal the next hint.
+- `stratachisel hint`: reveal the first hint; `stratachisel hint --level 2` the second, and so on.
 - `stratachisel reset`: replace the solution with fresh starter code. This discards the user's work, so never run it unasked.
 {{end}}

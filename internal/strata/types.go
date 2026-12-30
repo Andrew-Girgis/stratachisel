@@ -522,10 +522,15 @@ type FunctionTestResult struct {
 
 // FailedTest is a test that a function solution did not pass.
 type FailedTest struct {
+	// ID is only sent for Algorithm questions; it is 0 for ML and Stats Coding.
 	ID             int    `json:"id"`
 	Input          string `json:"input"`
 	ExpectedOutput string `json:"expected_output"`
 	UserOutput     string `json:"user_output"`
+	// Description, Stdout and Error are only sent for ML and Stats Coding.
+	Description string `json:"description,omitempty"`
+	Stdout      string `json:"stdout,omitempty"`
+	Error       string `json:"error,omitempty"`
 }
 
 // CheckFunctionResult is the result of CheckFunctionSolution.
