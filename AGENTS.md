@@ -23,9 +23,11 @@ Go CLI and Bubble Tea TUI for StrataScratch powered by StrataScratch's official 
 ## Commands
 
 ```sh
-go test -v ./...
+go test -race -v ./...
 go build -o bin/stratachisel .
 ```
+
+Run tests on both Linux and macOS when touching paths, terminal handling, editors, or OS-specific behavior (GitHub Actions runs `go test -race -v ./...` on `ubuntu-latest` and `macos-latest`).
 
 ## Credentials & Auth
 
