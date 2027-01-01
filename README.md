@@ -35,7 +35,7 @@ Authenticate with your StrataScratch account via OAuth 2.1 + PKCE:
 ./bin/stratachisel login
 ```
 
-This starts a local loopback callback server on `127.0.0.1:43821` (falling back to an ephemeral port if busy), registers a dynamic OAuth client, opens your browser to authorize, and saves tokens to `~/.config/stratachisel/auth.json` (override with `STRATACHISEL_CONFIG_DIR`). Pass `--no-browser` to print the URL instead of launching a browser.
+This starts a local loopback callback server on `127.0.0.1:43821` (falling back to an ephemeral port if busy), registers a dynamic OAuth client, opens your browser to authorize, and saves tokens to `~/.config/stratachisel/auth.json` (or `$XDG_CONFIG_HOME/stratachisel/auth.json`; override with `STRATACHISEL_CONFIG_DIR`). Pass `--no-browser` to print the URL instead of launching a browser.
 
 Then start the interactive interface:
 
@@ -129,7 +129,7 @@ Every problem is saved persistently under `~/StrataScratch/<id>-<slug>/` with:
 
 ### Configuration
 
-`~/.config/stratachisel/config.toml` is optional:
+`~/.config/stratachisel/config.toml` is optional (uses `$XDG_CONFIG_HOME/stratachisel` if set, falls back to `~/Library/Application Support/stratachisel` on macOS if existing files live there, `%AppData%\stratachisel` on Windows, or `STRATACHISEL_CONFIG_DIR`):
 
 | Key | Default | Environment override |
 |---|---|---|
