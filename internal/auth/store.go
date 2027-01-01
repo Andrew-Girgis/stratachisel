@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"time"
 )
 
@@ -65,15 +66,64 @@ func DefaultStore() (*Store, error) {
 }
 
 // ConfigDir returns the application config directory.
+//
+// Precedence:
+//  1. STRATACHISEL_CONFIG_DIR, if set.
+//  2. On macOS, $XDG_CONFIG_HOME/stratachisel (when XDG_CONFIG_HOME is an
+//     absolute path) or ~/.config/stratachisel. If neither auth.json nor
+//     config.toml exists there, it falls back to
+//     ~/Library/Application Support/stratachisel when either file already
+//     exists there.
+//  3. Elsewhere, os.UserConfigDir()/stratachisel.
 func ConfigDir() (string, error) {
-	if env := os.Getenv("STRATACHISEL_CONFIG_DIR"); env != "" {
+	return resolveConfigDir(runtime.GOOS, os.Getenv, os.UserHomeDir, os.UserConfigDir)
+}
+
+func resolveConfigDir(goos string, getenv func(string) string, userHomeDir, userConfigDir func() (string, error)) (string, error) {
+	if env := getenv("STRATACHISEL_CONFIG_DIR"); env != "" {
 		return env, nil
 	}
-	base, err := os.UserConfigDir()
+	if goos == "darwin" {
+		preferred, err := xdgConfigDir(getenv, userHomeDir)
+		if err != nil {
+			return "", err
+		}
+		if !hasAppFiles(preferred) {
+			if base, err := userConfigDir(); err == nil && base != "" {
+				legacy := filepath.Join(base, AppDirName)
+				if filepath.Clean(legacy) != filepath.Clean(preferred) && hasAppFiles(legacy) {
+					return legacy, nil
+				}
+			}
+		}
+		return preferred, nil
+	}
+	base, err := userConfigDir()
 	if err != nil {
 		return "", fmt.Errorf("resolve user config dir: %w", err)
 	}
 	return filepath.Join(base, AppDirName), nil
+}
+
+func xdgConfigDir(getenv func(string) string, userHomeDir func() (string, error)) (string, error) {
+	if xdg := getenv("XDG_CONFIG_HOME"); xdg != "" && filepath.IsAbs(xdg) {
+		return filepath.Join(xdg, AppDirName), nil
+	}
+	home, err := userHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("resolve user home dir: %w", err)
+	}
+	return filepath.Join(home, ".config", AppDirName), nil
+}
+
+func hasAppFiles(dir string) bool {
+	for _, name := range []string{"auth.json", "config.toml"} {
+		info, err := os.Stat(filepath.Join(dir, name))
+		if err == nil && !info.IsDir() {
+			return true
+		}
+	}
+	return false
 }
 
 // Load reads credentials from disk. Returns os.ErrNotExist if not logged in.

@@ -29,7 +29,7 @@ go build -o bin/stratachisel .
 
 ## Credentials & Auth
 
-- Local tokens live in `~/.config/stratachisel/auth.json` (or `$STRATACHISEL_CONFIG_DIR/auth.json`) with `0600` permissions. Never commit or log tokens.
+- Local tokens live in `~/.config/stratachisel/auth.json` (respecting `$XDG_CONFIG_HOME`, falling back to `~/Library/Application Support/stratachisel` on macOS if existing files live there, or `$STRATACHISEL_CONFIG_DIR/auth.json`) with `0600` permissions. Never commit or log tokens.
 - Live calls to `check_solution` and `check_function_solution` accept `written_by: "user"` (recorded in solve history) vs. `"assistant"` (checked without recording).
 - `run_code` is always recorded in the user's attempt history, so don't call it (or `submit` without `--assistant`) against the live server when testing.
 - In `results_diff`, `missing_author_rows_ids` are the user's extra rows and `missing_user_rows_ids` are the expected rows they lack.
