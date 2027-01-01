@@ -58,7 +58,7 @@ func (a *app) rootCmd() *cobra.Command {
 	root := &cobra.Command{
 		Use:   "stratachisel",
 		Short: "Practice StrataScratch problems from your terminal and editor",
-		Long: "StrataChisel is a terminal CLI & TUI for browsing, solving, running, and checking StrataScratch coding problems via StrataScratch's official MCP API.\n\n" +
+		Long: "StrataChisel is an unofficial community CLI & TUI for browsing, solving, running, and checking StrataScratch coding problems via StrataScratch's MCP API.\n\n" +
 			"Without a command, it starts the interactive interface (see `stratachisel tui --help`).",
 		// Execute's caller prints the error, and a failed request is no reason to
 		// print the usage.

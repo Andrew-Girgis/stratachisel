@@ -1,6 +1,6 @@
 # stratachisel
 
-Go CLI and Bubble Tea TUI for StrataScratch powered by StrataScratch's official Streamable HTTP MCP API (`https://api.stratascratch.com/mcp`) with OAuth 2.1 + PKCE authentication.
+Unofficial community Go CLI and Bubble Tea TUI for StrataScratch powered by StrataScratch's Streamable HTTP MCP API (`https://api.stratascratch.com/mcp`) with OAuth 2.1 + PKCE authentication.
 
 ## Layout
 
