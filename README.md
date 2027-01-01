@@ -1,8 +1,10 @@
 # stratachisel — The CLI & TUI for StrataScratch
 
+> **Note:** `stratachisel` is an unofficial community project and is not affiliated with or endorsed by StrataScratch.
+
 Browse, solve, run, and submit [StrataScratch](https://www.stratascratch.com/) SQL, Python, R, PySpark, Polars, and Algorithm interview questions directly from your terminal or Neovim (`$EDITOR`).
 
-Powered by StrataScratch's official Streamable HTTP MCP API with OAuth 2.1 + PKCE login — no scraping, no browser copy-pasting, and passing submissions sync straight to your StrataScratch solve history.
+Powered by StrataScratch's Streamable HTTP MCP API with OAuth 2.1 + PKCE login — no scraping, no browser copy-pasting, and passing submissions sync straight to your StrataScratch solve history.
 
 ## Status
 
@@ -142,7 +144,7 @@ Every problem is saved persistently under `~/StrataScratch/<id>-<slug>/` with:
 Yes. Run `stratachisel` for the full-screen Bubble Tea TUI (filter by type, difficulty, company, or free/premium, open in Neovim or any `$EDITOR`, run tests, and view diffs) or use the scriptable CLI subcommands directly.
 
 **How does `stratachisel` connect to StrataScratch?**
-It uses StrataScratch's official Streamable HTTP MCP API (`https://api.stratascratch.com/mcp`) with OAuth 2.1 + PKCE sign-in — no scraping or manual cookie copying.
+It uses StrataScratch's Streamable HTTP MCP API (`https://api.stratascratch.com/mcp`) with OAuth 2.1 + PKCE sign-in — no scraping or manual cookie copying.
 
 **Do submissions count toward my StrataScratch solve history?**
 Yes. `stratachisel submit` (and `s` in the TUI) submits with `written_by: "user"` so passing solutions sync to your account. Use `stratachisel submit --assistant` (or `a` in the TUI) to check code without recording it.
